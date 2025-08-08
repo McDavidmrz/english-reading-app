@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>English Reading Practice</title>
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        background: #f5f5f5;
+        margin: 0; padding: 0;
+        display: flex; flex-direction: column;
+        align-items: center;
+    }
+    h1 {
+        margin: 20px 0 10px;
+        color: #333;
+    }
+    textarea {
+        width: 90%; max-width: 800px;
+        height: 150px;
+        padding: 10px;
+        font-size: 1rem;
+        border-radius: 8px;
+        border: 1px solid #ccc;
+        margin-bottom: 15px;
+    }
+    button {
+        background: #007bff;
+        color: white;
+        border: none;
+        padding: 6px 10px;
+        border-radius: 6px;
+        cursor: pointer;
+    }
+    button:hover { background: #0056b3; }
+    .controls {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        margin-bottom: 20px;
+    }
+    .output {
+        width: 90%; max-width: 900px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 15px;
+    }
+    .phrase {
+        padding: 5px;
+        border-bottom: 1px solid #eee;
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+    }
+    .line-text {
+        flex: 1;
+        word-wrap: break-word;
+    }
+    .line-text span {
+        padding: 2px 4px;
+        cursor: pointer;
+        border-radius: 4px;
+    }
+    .line-text span:hover {
+        background: #f0f8ff;
+    }
+    .translation {
+        padding: 5px;
+        border-bottom: 1px solid #eee;
+        min-height: 25px;
+        font-style: italic;
+        color: #555;
+        background: white;
+    }
+</style>
+</head>
+<body>
+
+<h1>English Reading Practice</h1>
+
+<textarea id="inputText" placeholder="Paste or type English text here..."></textarea>
+
+<div class="controls">
+    <button onclick="splitText()">Split & Translate</button>
+    <label>Voice: 
+        <select id="voiceSelect"></select>
+    </label>
+    <label>Speed: 
+        <input type="number" id="rate" min="0.5" max="2" value="1" step="0.1">
+    </label>
+</div>
+
+<div class="output" id="phrasesOutput"></div>
+
+<script>
+let voices = [];
+
+function loadVoices() {
+    voices = speechSynthesis.getVoices();
+    const voiceSelect = document.getElementById('voiceSelect');
+    voiceSelect.innerHTML = '';
+    voices
+        .filter(voice => voice.lang.startsWith('en-US'))
+        .forEach((voice, i) => {
+            const option = document.createElement('option');
+            option.value = i;
+            option.textContent = voice.name;
+            voiceSelect.appendChild(option);
+        });
+}
+speechSynthesis.onvoiceschanged = loadVoices;
+
+function speak(text, btn) {
+    stopSpeaking();
+    const utterance = new SpeechSynthesisUtterance(text);
+    const selectedVoice = voices[document.getElementById('voiceSelect').value];
+    utterance.voice = selectedVoice;
+    utterance.rate = parseFloat(document.getElementById('rate').value);
+    btn.dataset.state = "playing";
+    btn.textContent = "⏸";
+
+    utterance.onend = () => {
+        btn.dataset.state = "stopped";
+        btn.textContent = "▶";
+    };
+
+    speechSynthesis.speak(utterance);
+}
+
+function stopSpeaking() {
+    if (speechSynthesis.speaking || speechSynthesis.paused) {
+        speechSynthesis.cancel();
+    }
+}
+
+function togglePlayPause(btn, text) {
+    const state = btn.dataset.state;
+    if (state === "playing") {
+        speechSynthesis.pause();
+        btn.dataset.state = "paused";
+        btn.textContent = "▶";
+    } else if (state === "paused") {
+        speechSynthesis.resume();
+        btn.dataset.state = "playing";
+        btn.textContent = "⏸";
+    } else {
+        speak(text, btn);
+    }
+}
+
+async function translateText(text) {
+    try {
+        const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|es`);
+        const data = await res.json();
+        return data.responseData.translatedText || "";
+    } catch (e) {
+        return "(translation error)";
+    }
+}
+
+async function splitText() {
+    const text = document.getElementById('inputText').value.trim();
+    if (!text) return;
+
+    const phrases = text.split(/\r?\n/).filter(line => line.trim() !== "");
+    const output = document.getElementById('phrasesOutput');
+    output.innerHTML = '';
+
+    for (let line of phrases) {
+        const phraseDiv = document.createElement('div');
+        phraseDiv.className = 'phrase';
+
+        const playBtn = document.createElement('button');
+        playBtn.textContent = "▶";
+        playBtn.dataset.state = "stopped";
+        playBtn.onclick = () => togglePlayPause(playBtn, line);
+
+        const lineTextDiv = document.createElement('div');
+        lineTextDiv.className = 'line-text';
+
+        line.split(" ").forEach(word => {
+            const span = document.createElement('span');
+            span.textContent = word;
+            span.onclick = (e) => {
+                e.stopPropagation();
+                stopSpeaking();
+                speak(word, playBtn);
+            };
+            lineTextDiv.appendChild(span);
+            lineTextDiv.appendChild(document.createTextNode(" "));
+        });
+
+        phraseDiv.appendChild(playBtn);
+        phraseDiv.appendChild(lineTextDiv);
+
+        const translationDiv = document.createElement('div');
+        translationDiv.className = 'translation';
+        translationDiv.textContent = "...";
+        translateText(line).then(translated => {
+            translationDiv.textContent = translated;
+        });
+
+        output.appendChild(phraseDiv);
+        output.appendChild(translationDiv);
+    }
+}
+
+loadVoices();
+</script>
+
+</body>
+</html>
