@@ -209,6 +209,18 @@ async function splitText() {
 
 loadVoices();
 </script>
+<div style="margin-top:20px; font-size:14px; color:#555; text-align:center;">
+  Visitas totales: <span id="visitas"></span>
+</div>
+
+<script>
+fetch('https://api.countapi.xyz/hit/english-reading-app/visitas')
+  .then(res => res.json())
+  .then(res => {
+    document.getElementById('visitas').textContent = res.value;
+  })
+  .catch(err => console.error('Error contador:', err));
+</script>
 
 </body>
 </html>
